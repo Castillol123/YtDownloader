@@ -1,0 +1,545 @@
+﻿Build1=Default,com.dwonloader.JMC
+File1=Item1.bal
+File2=main.bal
+FileGroup1=Default Group
+FileGroup2=Default Group
+Group=Default Group
+Library1=core
+Library2=javaobject
+Library3=json
+Library4=runtimepermissions
+Library5=xcustomlistview
+Library6=xui
+Library7=ytdlp
+Library8=okhttputils2
+ManifestCode='This code will be applied to the manifest file during compilation.~\n~'You do not need to modify it in most cases.~\n~'See this link for for more information: https://www.b4x.com/forum/showthread.php?p=78136~\n~AddManifestText(~\n~<uses-sdk android:minSdkVersion="21" android:targetSdkVersion="35"/>~\n~<supports-screens android:largeScreens="true" ~\n~    android:normalScreens="true" ~\n~    android:smallScreens="true" ~\n~    android:anyDensity="true"/>)~\n~SetApplicationAttribute(android:icon, "@drawable/icon")~\n~SetApplicationAttribute(android:label, "$LABEL$")~\n~CreateResourceFromFile(Macro, Themes.LightTheme)~\n~~\n~SetApplicationAttribute(android:requestLegacyExternalStorage, "true")~\n~AddPermission(android.permission.WRITE_EXTERNAL_STORAGE)~\n~AddPermission(android.permission.READ_EXTERNAL_STORAGE)~\n~AddPermission(android.permission.MANAGE_EXTERNAL_STORAGE)~\n~~\n~~\n~'Permisos de Internet~\n~AddPermission(android.permission.INTERNET)~\n~AddPermission(android.permission.ACCESS_NETWORK_STATE)~\n~SetApplicationAttribute(android:usesCleartextTraffic, "true")~\n~'End of default text.~\n~~\n~AddActivityText(Main, ~\n~<intent-filter>~\n~    <action android:name="android.intent.action.SEND" />~\n~    <category android:name="android.intent.category.DEFAULT" />~\n~    <data android:mimeType="text/plain" />~\n~</intent-filter>)~\n~
+Module1=Starter
+NumberOfFiles=2
+NumberOfLibraries=8
+NumberOfModules=1
+Version=13.4
+@EndOfDesignText@
+#Region  Project Attributes 
+	#ApplicationLabel: DW
+	#VersionCode: 1
+	#VersionName: 1.0
+	'SupportedOrientations possible values: unspecified, landscape or portrait.
+	#SupportedOrientations: portrait
+	#CanInstallToExternalStorage: False
+	#BridgeLogger: true
+#End Region
+
+#Region  Activity Attributes 
+	#FullScreen: true
+	#IncludeTitle: false
+#End Region
+
+Sub Process_Globals
+	Private yt As YtDlp
+	' Objeto para manejar permisos
+'	Private rp As RuntimePermissions
+	Dim xui As XUI
+End Sub
+
+Sub Globals
+	Private Lblprogreso As Label
+	Private btnDescargar As Button
+	Private rp As RuntimePermissions
+	Private CLVList As CustomListView
+	Private Buscar As Button
+	Private BarraBusqueda As EditText
+	Private imagen As ImageView ' item1
+	Private info As Label 'item1
+	Private Estadolbl As Label
+End Sub
+
+Sub Activity_Create(FirstTime As Boolean)
+	Activity.LoadLayout("main")
+    
+	If FirstTime Then
+		Try
+			' IMPORTANTE: Inicializamos con el nombre del evento "yt"
+			yt.Initialize("yt")
+			Log("Librería YtDlp inicializada correctamente")
+		Catch
+			Log("Error al inicializar: " & LastException)
+		End Try
+		
+		rp.CheckAndRequest(rp.PERMISSION_WRITE_EXTERNAL_STORAGE)
+		Wait For Activity_PermissionResult (Permission As String, Result As Boolean)
+		Log(Result)
+		If Result = False Then
+'			MsgboxAsync("Se recomienda dar permiso de almacenamiento.", "Aviso")
+		End If
+		
+	End If
+    
+'	btnDescargar.Text = "Descargar en Downloads"
+End Sub
+
+Sub Activity_Resume
+	' Revisamos si venimos de YouTube
+	ChequearIntentoCompartir
+End Sub
+
+'
+'Sub btnDescargar_Click
+'	' Paso 1: Descargar en la carpeta INTERNA (Segura y Privada)
+'	Dim url As String = "https://www.youtube.com/watch?v=C0DPdy98e4c"
+'	Dim carpeta As String = File.DirInternal
+'    
+'	Log("Descargando temporalmente en: " & carpeta)
+'	Estadolbl.Text = "Descargando..."
+'    
+'	' Usamos File.DirInternal. yt-dlp siempre tiene permiso aquí.
+'	yt.Download(url, "-f bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]", carpeta)
+'End Sub
+
+Sub yt_DownloadCompleted(Success As Boolean, Output As String)
+	If Success Then
+		Log("Procesando archivos...")
+		Sleep(2000) ' Esperamos a que se cierren bien
+        
+		Dim Archivos As List = File.ListFiles(File.DirInternal)
+		Dim EncontradoAlgo As Boolean = False
+        
+		For Each f As String In Archivos
+			Dim fLower As String = f.ToLowerCase
+            
+			' Si es un archivo de interés (Video, Audio o LETRA)
+			If fLower.EndsWith(".mp3") Or fLower.EndsWith(".lrc") Or fLower.EndsWith(".mp4") Or fLower.EndsWith(".mkv") Or fLower.EndsWith(".webm") Then
+                
+				Log("Moviendo archivo: " & f)
+                
+				Dim jo As JavaObject = Me
+				jo.InitializeContext
+				' Llamamos a Java para cada archivo encontrado
+				jo.RunMethod("SaveToDownloads", Array(File.Combine(File.DirInternal, f), f))
+                
+				EncontradoAlgo = True
+			End If
+		Next
+        
+		If EncontradoAlgo = False Then
+			MsgboxAsync("No encontré archivos generados.", "Error Raro")
+		End If
+        
+	Else
+		Log("ERROR en yt-dlp: " & Output)
+		MsgboxAsync("Error: " & Output, "Falló")
+		Estadolbl.Text = "Error, contacte al creador"
+	End If
+End Sub
+
+' Eventos que nos devuelve el código Java
+Sub DescargaFinalizada_OK(NombreArchivo As String)
+	Log("¡Archivo guardado en Downloads!")
+	Estadolbl.Text = "¡Completado!"
+	MsgboxAsync("Caiste :p, ya se descargo tu archivo:" & CRLF & NombreArchivo, "Virus instalado con exito!!")
+End Sub
+
+Sub DescargaFinalizada_Error(Mensaje As String)
+	Log("Error al mover: " & Mensaje)
+	MsgboxAsync("Se descargó pero no se pudo mover a Downloads. Error: " & Mensaje, "Alerta")
+End Sub
+
+' Función auxiliar para encontrar qué bajó yt-dlp
+Sub ObtenerUltimoArchivo As String
+	Dim Archivos As List = File.ListFiles(File.DirInternal)
+	If Archivos.IsInitialized = False Or Archivos.Size = 0 Then Return ""
+    
+	Dim NombreMasNuevo As String = ""
+	Dim FechaMasNueva As Long = 0
+    
+	For Each f As String In Archivos
+		Dim fLower As String = f.ToLowerCase
+		' CORRECCIÓN: Agregamos .mp3 a la lista
+		If fLower.EndsWith(".mp4") Or fLower.EndsWith(".mkv") Or fLower.EndsWith(".webm") Or fLower.EndsWith(".mp3") Then
+			Dim Fecha As Long = File.LastModified(File.DirInternal, f)
+			If Fecha > FechaMasNueva Then
+				FechaMasNueva = Fecha
+				NombreMasNuevo = f
+			End If
+		End If
+	Next
+	Return NombreMasNuevo
+End Sub
+
+Sub yt_DownloadProgress(Progress As Float, ETA As Long, Line As String)
+	Log($"Progreso: ${NumberFormat(Progress, 0, 2)}%"$)
+	Estadolbl.Text = $"Descargando: ${NumberFormat(Progress, 0, 1)}%"$
+
+End Sub
+
+Private Sub Buscar_Click
+	CLVList.Clear
+	If BarraBusqueda.Text = "" Then Return
+	
+	Estadolbl.Text = "Buscando..."
+	
+	Log("Buscando...")
+	
+	yt.Search(BarraBusqueda.Text)
+	
+	
+End Sub
+
+Sub yt_SearchCompleted(Success As Boolean, JsonResult As String)
+	
+	If Success Then
+		Estadolbl.Text = "Procesando"
+		Log("JSON Recibido. Procesando...")
+		CLVList.Clear
+        
+		' yt-dlp con flat-playlist devuelve un JSON por línea o un objeto grande.
+		' Vamos a intentar parsearlo.
+        
+		Dim P As JSONParser
+		Try
+			' A veces devuelve línea por línea, lo envolvemos en una lista por seguridad
+			' O si devuelve un solo bloque, lo intentamos parsear directo.
+            
+			' TRUCO: ytsearch con dump-json suele devolver un JSON por línea.
+			' Lo más fácil es dividir el texto por saltos de línea.
+			Dim Lineas() As String = Regex.Split(Chr(10), JsonResult)
+            
+			For Each Linea As String In Lineas
+				If Linea.Trim.Length > 0 Then
+					p.Initialize(Linea)
+					Dim VideoMap As Map = p.NextObject
+                    
+					Dim Titulo As String = VideoMap.GetDefault("title", "Sin Título")
+					Dim Canal As String = VideoMap.GetDefault("uploader", "Desconocido")
+					Dim VideoID As String = VideoMap.Get("id")
+					Dim UrlVideo As String = "https://www.youtube.com/watch?v=" & VideoID
+                    
+					Dim ThumbUrl As String = VideoMap.GetDefault("thumbnail", "")
+					
+					If ThumbUrl = "" Then
+						ThumbUrl = "https://i.ytimg.com/vi/" & VideoID & "/hqdefault.jpg"
+					End If
+					
+					' Agregamos a la lista.
+					' Guardamos la URL del video como el "Valor de retorno" del item
+					Dim pan As B4XView = xui.CreatePanel("")
+					
+					pan.Top = 0%y
+					pan.Height = 10%y
+					pan.Width = CLVList.AsView.Width
+					pan.Left = 1%x
+					
+					pan.LoadLayout("item1")
+					
+					info.Text = $"Titulo:${Titulo} ${CRLF} channel:${Canal} ${CRLF}"$
+					
+					Dim iv As ImageView = imagen
+					iv.Gravity = Gravity.FILL
+					imagen.Gravity = Gravity.FILL
+					
+					DownloadImage(ThumbUrl,iv)
+					
+					CLVList.Add(pan,UrlVideo)
+				End If
+			Next
+            
+			MsgboxAsync("Búsqueda completada", "Éxito")
+            Estadolbl.Text = "Eliga un resultado"
+		Catch
+			Log("Error parseando JSON: " & LastException)
+		End Try
+        
+	Else
+		Log("Error en búsqueda: " & JsonResult)
+		MsgboxAsync("Error al buscar: " & JsonResult, "Error")
+	End If
+End Sub
+
+Private Sub CLVList_ItemClick (Index As Int, Value As Object)
+	
+	Dim UrlElegida As String = Value
+	
+	MsgboxAsync("Analizando formatos disponibles...", "Espere")
+	Estadolbl.Text = "Analizando... ;p"
+	yt.GetVideoInfo(UrlElegida)
+	' Confirmación
+'	Msgbox2Async("¿Descargar este video?", "Confirmar", "Sí", "Cancelar", "", Null, False)
+'	Wait For Msgbox_Result (Result As Int)
+'    
+'	If Result = DialogResponse.POSITIVE Then
+'		' Llamamos a la lógica de descarga que ya tienes
+'		btnDescargar_Click_Interno(UrlElegida)
+'	End If
+End Sub
+
+Sub btnDescargar_Click_Interno(Url As String)
+	' 1. Limpiamos la casa antes de traer el mueble nuevo
+	LimpiarCarpetaTemporal
+    
+	' 2. Comando
+	' Nota: Agregué --force-overwrites para asegurar que no pregunte nada
+	Dim Comando As String = $"-f bestvideo+bestaudio/best --merge-output-format mp4 --force-overwrites"$
+    
+	' UI Check
+	If Estadolbl.IsInitialized Then Estadolbl.Text = "Iniciando descarga..."
+    
+	' 3. Descargar
+	yt.Download(Url, Comando, File.DirInternal)
+End Sub
+
+' Sub rutina para descargar imágenes en segundo plano
+Sub DownloadImage(Link As String, iv As ImageView)
+	Dim j As HttpJob
+	j.Initialize("", Me)
+	j.Download(Link)
+	j.Tag = iv ' Guardamos la referencia al ImageView en el Tag del trabajo
+    
+	Wait For (j) JobDone(j As HttpJob)
+	If j.Success Then
+		' Si descargo bien, asignamos el bitmap al ImageView que guardamos
+		Dim img As ImageView = j.Tag
+		img.Bitmap = j.GetBitmap
+	Else
+		Log("Error descargando imagen: " & Link)
+	End If
+	j.Release
+End Sub
+
+Sub yt_VideoInfoCompleted(Success As Boolean, JsonResult As String)
+    If Success Then
+        Dim Parser As JSONParser
+        Parser.Initialize(JsonResult)
+        Dim Root As Map = Parser.NextObject
+        Dim Formats As List = Root.Get("formats")
+        
+        Dim OpcionesMostrar As List: OpcionesMostrar.Initialize
+        Dim OpcionesData As List: OpcionesData.Initialize
+        
+        For i = Formats.Size - 1 To 0 Step -1
+            Dim f As Map = Formats.Get(i)
+            Dim Extension As String = f.GetDefault("ext", "")
+            Dim Resolucion As String = f.GetDefault("format_note", "unknown")
+            Dim FormatID As String = f.Get("format_id")
+            Dim VCodec As String = f.GetDefault("vcodec", "none")
+            Dim ACodec As String = f.GetDefault("acodec", "none")
+            
+            ' Filtros de limpieza
+            If FormatID.Contains("sb") Or Resolucion.Contains("storyboard") Then Continue
+            If f.GetDefault("protocol", "").As(String).Contains("m3u8") Then Continue
+            
+            Dim TextoOpcion As String = ""
+            
+            If VCodec = "none" And ACodec <> "none" Then
+                ' AUDIO
+                Dim CalidadAudio As String = Resolucion
+                If Resolucion = "medium" Then CalidadAudio = "Alta Calidad"
+                If Resolucion = "low" Then CalidadAudio = "Baja Calidad"
+                TextoOpcion = $"🎵 Audio MP3 - ${CalidadAudio}"$
+            Else If VCodec <> "none" Then
+                ' VIDEO
+                If Resolucion <> "unknown" And Resolucion <> "" Then
+                    Dim FPS As Int = f.GetDefault("fps", 30)
+                    Dim ExtraInfo As String = ""
+                    If FPS > 30 Then ExtraInfo = " " & FPS & "fps"
+                    TextoOpcion = $"🎬 Video ${Resolucion}${ExtraInfo} (${Extension})"$
+                End If
+            End If
+            
+            If TextoOpcion <> "" Then
+                If OpcionesMostrar.IndexOf(TextoOpcion) = -1 Then
+                    OpcionesMostrar.Add(TextoOpcion)
+                    OpcionesData.Add(FormatID)
+                End If
+            End If
+        Next
+        
+        InputListAsync(OpcionesMostrar, "Elige la Calidad", -1, True)
+        Wait For InputList_Result (Index As Int)
+        
+        If Index <> -3 Then
+            Dim IDSeleccionado As String = OpcionesData.Get(Index)
+            Dim OpcionElegida As String = OpcionesMostrar.Get(Index)
+            Dim VideoID As String = Root.Get("id")
+            Dim Url As String = "https://www.youtube.com/watch?v=" & VideoID
+            Dim EsAudio As Boolean = OpcionElegida.Contains("🎵")
+            
+            Log("Usuario eligió: " & OpcionElegida & " (ID: " & IDSeleccionado & ")")
+            
+            DescargarFormatoEspecifico(Url, IDSeleccionado, EsAudio)
+        End If
+        
+    Else
+		MsgboxAsync("Error obteniendo información", "Error")
+	End If
+	BarraBusqueda.Text = ""
+End Sub
+
+Sub DescargarFormatoEspecifico(Url As String, FormatID As String, EsAudio As Boolean)
+	Dim Comando As String
+    
+	LimpiarCarpetaTemporal
+    
+	If EsAudio Then
+		' --- AUDIO "PLAN B" (Estable + Portada) ---
+		' 1. -f bestaudio/best: Audio puro.
+		' 2. --embed-thumbnail --convert-thumbnails jpg: Portada asegurada en formato JPG (el más compatible).
+		' 3. --add-metadata: Escribe datos básicos.
+		' 4. --parse-metadata title:%(album)s: Truco para que Xiaomi no diga "Unknown Album".
+        
+		Comando = $"-f bestaudio/best -x --audio-format mp3 --audio-quality 0 --embed-thumbnail --convert-thumbnails jpg --add-metadata --parse-metadata title:%(album)s --force-overwrites"$
+	Else
+		' VIDEO
+		' Mismo tratamiento para el video (sin subtítulos por ahora para evitar errores)
+		Comando = $"-f ${FormatID}+bestaudio/bestvideo+bestaudio/best --merge-output-format mp4 --embed-thumbnail --convert-thumbnails jpg --add-metadata --parse-metadata title:%(album)s --force-overwrites"$
+	End If
+    
+	Log("Comando generado: " & Comando)
+    
+	If Estadolbl.IsInitialized Then
+		Estadolbl.Text = "Iniciando descarga..."
+	End If
+    
+	yt.Download(Url, Comando, File.DirInternal)
+End Sub
+
+Sub LimpiarCarpetaTemporal
+	Dim Archivos As List = File.ListFiles(File.DirInternal)
+	If Archivos.IsInitialized Then
+		For Each f As String In Archivos
+			Dim fLower As String = f.ToLowerCase
+            
+			' Agregamos .lrc a la lista de "basura" a borrar antes de empezar
+			If fLower.EndsWith(".mp4") Or _
+               fLower.EndsWith(".mkv") Or _
+               fLower.EndsWith(".webm") Or _
+               fLower.EndsWith(".mp3") Or _
+               fLower.EndsWith(".lrc") Then
+               
+				File.Delete(File.DirInternal, f)
+			End If
+		Next
+	End If
+End Sub
+
+' Revisa si la app se abrió desde "Compartir"
+Sub ChequearIntentoCompartir
+	Dim In As Intent = Activity.GetStartingIntent
+    
+	' Verificamos si es una acción de enviar texto y si no la hemos procesado ya
+	If In.IsInitialized And In.Action = "android.intent.action.SEND" Then
+		If In.HasExtra("android.intent.extra.TEXT") Then
+			Dim TextoCompartido As String = In.GetExtra("android.intent.extra.TEXT")
+            
+			' A veces YouTube manda texto extra: "Mira este video https://youtu.be/..."
+			' Vamos a extraer SOLO el link usando Regex
+			Dim Link As String = ExtraerLink(TextoCompartido)
+            
+			If Link <> "" Then
+				Log("Link recibido desde Compartir: " & Link)
+                
+				' Ponemos el link en la barra visualmente
+				BarraBusqueda.Text = "Por favor espere..."
+				Estadolbl.Text = "Link Recibido. Analizando..."
+                
+				' ¡MAGIA! Saltamos el buscador y vamos directo a los formatos
+				MsgboxAsync("Analizando video compartido...", "YouTube")
+				yt.GetVideoInfo(Link)
+                
+				' Limpiamos el intent para que no se repita si giras la pantalla
+				In.Action = ""
+			End If
+		End If
+	End If
+End Sub
+
+' Ayuda a limpiar el texto y sacar solo la URL
+Sub ExtraerLink(Texto As String) As String
+	Dim Matcher As Matcher
+	' Busca cualquier cosa que empiece por http o https
+	Matcher = Regex.Matcher("(https?://\S+)", Texto)
+	If Matcher.Find Then
+		Return Matcher.Group(1)
+	End If
+	Return ""
+End Sub
+
+ 	
+
+'no tocar
+#If JAVA
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.provider.MediaStore;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.OutputStream;
+import anywheresoftware.b4a.BA; 
+
+public void SaveToDownloads(String sourcePath, String fileName) {
+    if (sourcePath == null || fileName == null) return;
+
+    try {
+        ContentResolver resolver = BA.applicationContext.getContentResolver();
+        ContentValues values = new ContentValues();
+        
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+        values.put("is_pending", 1); 
+
+        Uri collectionUri;
+        String carpetaLog = "";
+
+        // --- LÓGICA CORREGIDA PARA .LRC ---
+        
+        if (fileName.toLowerCase().endsWith(".mp3")) {
+            // MP3 -> Colección de Audio (Estricto)
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, "Music/"); 
+            collectionUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+            carpetaLog = "Music";
+            
+        } else if (fileName.toLowerCase().endsWith(".lrc")) {
+            // LRC -> Colección de ARCHIVOS (Genérico) pero en carpeta Music
+            // Esto evita el error "MIME type cannot be inserted into audio/media"
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "application/lrc"); // O "text/plain"
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, "Music/"); 
+            collectionUri = MediaStore.Files.getContentUri("external"); // Usamos Files, no Audio
+            carpetaLog = "Music (Letra)";
+            
+        } else {
+            // Video -> Colección de Video (Estricto)
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/"); 
+            collectionUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+            carpetaLog = "Movies";
+        }
+        
+        Uri uri = resolver.insert(collectionUri, values);
+
+        if (uri != null) {
+            OutputStream out = resolver.openOutputStream(uri);
+            FileInputStream in = new FileInputStream(new File(sourcePath));
+            
+            byte[] buffer = new byte[4096];
+            int len;
+            while ((len = in.read(buffer)) > 0) {
+                out.write(buffer, 0, len);
+            }
+            out.close();
+            in.close();
+            
+            values.clear();
+            values.put("is_pending", 0);
+            resolver.update(uri, values, null, null);
+            
+            new File(sourcePath).delete();
+            
+            processBA.raiseEventFromDifferentThread(null, null, 0, "descargafinalizada_ok", true, new Object[]{fileName + "\n(Guardado en " + carpetaLog + ")"});
+        } else {
+            processBA.raiseEventFromDifferentThread(null, null, 0, "descargafinalizada_error", true, new Object[]{"No se pudo crear el archivo (Uri null)"});
+        }
+    } catch (Exception e) {
+        BA.Log("Error Java: " + e.toString()); 
+        processBA.raiseEventFromDifferentThread(null, null, 0, "descargafinalizada_error", true, new Object[]{e.toString()});
+    }
+}
+#End If
